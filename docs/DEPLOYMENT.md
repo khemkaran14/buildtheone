@@ -48,6 +48,9 @@ git pull && docker compose --profile local-db up -d --build   # drop --profile l
 Data lives in named volumes (`mongo_data`, `app_data`) and survives rebuilds.
 
 ## Backups
+`scripts/backup.sh [dir]` dumps the bundled MongoDB (or `MONGODB_URI` with `mongodump`), archives the `app_data` volume and deletes
+archives older than `KEEP_DAYS` (14). Schedule it with cron, for example `17 3 * * * cd /opt/content-studio && scripts/backup.sh /var/backups/content-studio`,
+and copy the directory off the server. The same steps by hand:
 ```bash
 # MongoDB (bundled)
 docker compose exec -T mongo mongodump --archive --gzip --db content_studio > backup-$(date +%F).archive.gz
@@ -60,6 +63,9 @@ docker compose exec -T mongo mongorestore --archive --gzip --drop < backup-YYYY-
 docker run --rm -v content-studio_app_data:/data -v "$PWD":/backup alpine tar xzf /backup/data-YYYY-MM-DD.tgz -C /data
 ```
 Atlas has its own scheduled backups; enable them in the Atlas console. Keep `ENCRYPTION_KEY` with your backups, because stored API keys cannot be decrypted without it.
+
+## Public SaaS mode
+To let anyone sign up and pay, set `SAAS_MODE=true` plus SMTP, `APP_URL` and payment keys. See [SAAS.md](SAAS.md) for the full checklist.
 
 ## Running without Docker
 ```bash
@@ -77,5 +83,8 @@ Server-side export needs Chromium: run `npx playwright-core install --with-deps 
 | 413 on upload | Nginx `client_max_body_size` (8m); the app limit is 5 MB. |
 | AI provider test fails with 401 | Wrong key, or the account has no API credits. Chat subscriptions do not include API access. |
 | "Daily AI budget reached" | Raise the budget in AI Settings, or use manual mode. |
-| Cannot register a second user | Set `ALLOW_REGISTRATION=true` and restart. |
+| Cannot register a second user | Set `ALLOW_REGISTRATION=true` (or `SAAS_MODE=true`) and restart. |
+| App exits with "SAAS_MODE needs SMTP_HOST" | Configure SMTP (verification emails), or set `REQUIRE_EMAIL_VERIFICATION=false`. |
+| Paid but still on Free | The plan changes on the webhook, not the redirect. Check the provider's webhook log for failed deliveries (wrong URL or secret). |
+| Export answers "busy" (503) | More than `RENDER_CONCURRENCY` + 50 renders queued. Raise `RENDER_CONCURRENCY` if RAM allows. |
 | MongoDB connection errors with Atlas | Add the VPS IP to the Atlas network access list, and check that the URI includes the database name. |

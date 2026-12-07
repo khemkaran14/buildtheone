@@ -20,7 +20,7 @@ export function mockContent(req: PromptRequest): ContentInput {
     title: topic.length > 90 ? topic.slice(0, 87) + '...' : topic,
     subtitle: 'Mock content generated offline. Replace with AI-generated or manually written content.',
     keyTakeaways: [P('First key takeaway about the topic.'), P('Second key takeaway with a practical tip.')],
-    hashtags: ['#AIInterviewStack', '#SoftwareEngineering'],
+    hashtags: ['#SoftwareEngineering', '#TechContent'],
     cta: 'Practice more at aiinterviewstack.com',
     captions: {
       linkedin: `${topic}\n\n[Placeholder caption] Explain the core idea, a trade-off and a practical tip.\n\nWhat would you add?`,

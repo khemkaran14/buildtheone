@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, PlugZap, Info } from 'lucide-react';
+import { KeyRound, PlugZap, Info, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '@/lib/api';
+import { useCan } from '@/lib/queries';
 import { Button, Card, Field, Input, Select, Switch, PageHeader, Badge } from '@/components/ui';
 import { toast, errMsg } from '@/lib/toast';
 
@@ -60,7 +62,8 @@ function ProviderCard({ info, cfg, onSaved }: { info: ProviderInfo; cfg: PCfg; o
 
 export function AISettingsPage() {
   const qc = useQueryClient();
-  const s = useQuery({ queryKey: ['ai-settings'], queryFn: () => api.get<{ settings: Settings; providers: ProviderInfo[] }>('/api/ai/settings') });
+  const s = useQuery({ queryKey: ['ai-settings'], queryFn: () => api.get<{ settings: Settings; providers: ProviderInfo[]; hosted: { available: boolean; granted?: number; used?: number; period?: string } }>('/api/ai/settings') });
+  const canManage = useCan('manage');
   const u = useQuery({ queryKey: ['ai-usage'], queryFn: () => api.get<Usage>('/api/ai/usage?days=30') });
   const [g, setG] = useState<Partial<Settings>>({});
   useEffect(() => { if (s.data) setG({ defaultProvider: s.data.settings.defaultProvider, fallbackOrder: s.data.settings.fallbackOrder, maxOutputTokens: s.data.settings.maxOutputTokens, effort: s.data.settings.effort, dailyBudgetUsd: s.data.settings.dailyBudgetUsd, cacheResponses: s.data.settings.cacheResponses, temperature: s.data.settings.temperature }); }, [s.data]);
@@ -78,13 +81,24 @@ export function AISettingsPage() {
         <Info className="h-5 w-5 shrink-0 text-primary" />
         <p>API access is billed separately from Claude Pro, ChatGPT Plus or Gemini subscriptions. Without API credits, use <b>manual mode</b> in Create Content: copy the generated prompt into any chat assistant and paste the JSON response back.</p>
       </Card>
+      {s.data.hosted.available && (
+        <Card className="mb-6 flex flex-wrap items-center gap-4 p-5">
+          <Sparkles className="h-5 w-5 text-primary" />
+          <div className="min-w-0 flex-1">
+            <h3 className="font-semibold">Hosted AI</h3>
+            <p className="text-sm text-muted">Included with your plan: no API key needed. {s.data.hosted.granted ? `${Math.max(0, s.data.hosted.granted - (s.data.hosted.used ?? 0))} of ${s.data.hosted.granted} generations left in ${s.data.hosted.period}.` : 'Your plan includes no hosted generations.'} Your own keys and manual mode are never counted.</p>
+          </div>
+          {!s.data.hosted.granted && <Link to="/billing"><Button variant="outline">See plans</Button></Link>}
+        </Card>
+      )}
+      {!canManage && <p className="mb-4 text-sm text-muted">Only workspace owners and admins can change AI settings.</p>}
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">{s.data.providers.map((p) => <ProviderCard key={p.id + (s.data!.settings.providers[p.id]?.hasKey ? 'k' : '')} info={p} cfg={s.data!.settings.providers[p.id] ?? { enabled: false, hasKey: false }} onSaved={refresh} />)}</div>
         <div className="space-y-4">
           <Card className="space-y-4 p-5">
             <h3 className="font-semibold">Generation defaults</h3>
-            <Field label="Default provider"><Select value={g.defaultProvider} onChange={(e) => setG({ ...g, defaultProvider: e.target.value })}>{s.data.providers.map((p) => <option key={p.id} value={p.id}>{p.label}{!s.data!.settings.providers[p.id]?.enabled ? ' (disabled)' : ''}</option>)}</Select></Field>
-            <Field label="Fallback provider" hint="Used when the default fails"><Select value={g.fallbackOrder?.[0] ?? ''} onChange={(e) => setG({ ...g, fallbackOrder: e.target.value ? [e.target.value] : [] })}><option value="">None</option>{enabled.filter((p) => p.id !== g.defaultProvider).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></Field>
+            <Field label="Default provider"><Select value={g.defaultProvider} onChange={(e) => setG({ ...g, defaultProvider: e.target.value })}>{s.data.hosted.available && <option value="hosted">Hosted AI (plan credits)</option>}{s.data.providers.map((p) => <option key={p.id} value={p.id}>{p.label}{!s.data!.settings.providers[p.id]?.enabled ? ' (disabled)' : ''}</option>)}</Select></Field>
+            <Field label="Fallback provider" hint="Used when the default fails (not with hosted AI)"><Select value={g.fallbackOrder?.[0] ?? ''} onChange={(e) => setG({ ...g, fallbackOrder: e.target.value ? [e.target.value] : [] })}><option value="">None</option>{enabled.filter((p) => p.id !== g.defaultProvider).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></Field>
             <Field label="Max output tokens"><Input type="number" min={512} max={64000} value={g.maxOutputTokens ?? 16000} onChange={(e) => setG({ ...g, maxOutputTokens: Number(e.target.value) })} /></Field>
             <Field label="Effort (Claude)" hint="Lower is faster and cheaper"><Select value={g.effort ?? 'medium'} onChange={(e) => setG({ ...g, effort: e.target.value })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></Select></Field>
             <Field label="Temperature (OpenAI, Gemini, Ollama)" hint="Leave empty for the provider default. Not sent to Claude."><Input type="number" min={0} max={2} step="0.1" value={g.temperature ?? ''} onChange={(e) => setG({ ...g, temperature: e.target.value === '' ? undefined : Number(e.target.value) })} /></Field>

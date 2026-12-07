@@ -259,3 +259,20 @@ export function renderSceneToSvg(scene: Scene, opts: RenderOptions = {}): string
   const body = scene.elements.map((e) => renderElement(e, scene.elements, opts)).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${scene.width} ${scene.height}"><defs>${sharedDefs()}</defs>${style}${opts.transparent ? '' : renderBackground(scene)}${body}</svg>`;
 }
+
+/** Adds the free-plan watermark (bottom-right, semi-transparent) to a copy of a scene. */
+export function withWatermark(scene: Scene, label: string): Scene {
+  const u = Math.min(scene.width, scene.height) / 1080;
+  const fs = Math.round(18 * u);
+  const w = Math.ceil(measureText(label, fs, 600)) + Math.round(28 * u);
+  const h = Math.round(fs * 1.9);
+  const x = scene.width - w - Math.round(16 * u), y = scene.height - h - Math.round(16 * u);
+  return {
+    ...scene,
+    elements: [
+      ...scene.elements,
+      { id: '__wm_bg', type: 'shape', shape: 'rect', x, y, w, h, radius: h / 2, fill: '#0F172A', opacity: 0.72, name: 'Watermark' },
+      { id: '__wm_text', type: 'text', x, y, w, h, text: label, fontSize: fs, fontWeight: 600, fontFamily: 'sans', color: '#FFFFFF', align: 'center', vAlign: 'middle', lineHeight: 1, name: 'Watermark' },
+    ],
+  };
+}

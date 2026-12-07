@@ -24,7 +24,7 @@ export const api = {
   get: <T>(u: string) => request<T>('GET', u),
   post: <T>(u: string, b?: unknown) => request<T>('POST', u, b ?? {}),
   put: <T>(u: string, b?: unknown) => request<T>('PUT', u, b ?? {}),
-  del: <T>(u: string) => request<T>('DELETE', u),
+  del: <T>(u: string, b?: unknown) => request<T>('DELETE', u, b),
   blob: (u: string, b: unknown) => request<Blob>('POST', u, b, { raw: true }),
   upload: <T>(u: string, form: FormData) => request<T>('POST', u, form),
 };

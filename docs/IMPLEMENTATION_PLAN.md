@@ -20,8 +20,18 @@ Status markers: ✅ done and verified · 🟡 partial · ⏳ planned.
 | 1.13 | Tests: shared unit (24), API integration (13), UI smoke (Playwright) | ✅ |
 | 1.14 | Docker image, Compose (app/Mongo/Nginx), Nginx config, docs | ✅ (see DEVELOPMENT_STATUS for verification limits) |
 
+## SaaS layer ✅ (added after Phase 1; see DEVELOPMENT_STATUS and docs/SAAS.md)
+| Step | Scope | Status |
+|---|---|---|
+| S1 | Account hardening: email verification, password reset, Google sign-in, Turnstile, session revocation, account export/deletion, neutral brand + onboarding, server watermark | ✅ |
+| S2 | Workspaces + roles + invites; Free/Pro/Team limits; Stripe and Razorpay subscriptions with signed webhooks | ✅ (live provider accounts not exercised) |
+| S3 | S3-compatible storage, render concurrency queue, pino logs, optional Sentry, platform admin, backup script | ✅ (S3/Sentry unverified) |
+| S4 | Carousel studio: generator, slide strip, multi-page PDF / PNG ZIP export, plan slide limits | ✅ |
+| S5 | Hosted AI credits on the platform key | ✅ |
+| S6 | Content calendar with ICS feed and "mark published" | ✅ |
+
 ## Phase 2 — Studios ⏳
-- Carousel studio: a multi-slide scene document, auto-splitting long content across slides, a slide navigator, and LinkedIn PDF carousel export (the server already renders multi-page PDFs).
+- ~~Carousel studio~~ (done in S4). Still open: auto-splitting a single overlong slide's text across slides.
 - Architecture studio: React Flow editing of `content.diagram`, auto-layout, then rendering through the same scene pipeline.
 - Cheat-sheet and interview-question studios: focused editors over the existing templates.
 - 29 more templates (roadmaps, timelines, pyramids, quote cards, stat cards, mind maps, …) and 8 more seeds (20 in total).
@@ -33,11 +43,11 @@ Status markers: ✅ done and verified · 🟡 partial · ⏳ planned.
 - Caption generator and repurposing (one topic → infographic + carousel + captions for every platform).
 
 ## Phase 4 — Marketing ⏳
-- Content calendar (timezone-aware, Asia/Kolkata default), campaigns, a UTM manager (the builder already exists in shared).
+- ~~Content calendar~~ (done in S6). Campaigns, a UTM manager (the builder already exists in shared).
 - Analytics only from real data (imported CSV or official APIs). No estimates are shown as metrics.
 - Optional publishing through official platform APIs, only for approved content and with explicit confirmation.
 
 ## Phase 5 — Hardening ⏳
-- Teams, roles and review assignments; an audit log UI.
-- Observability (structured logs, metrics), automated backups, restore drills.
+- ~~Teams and roles~~ (S2). Review assignments; an audit log UI.
+- Metrics and restore drills (structured logs and the backup script exist).
 - SSO and 2FA; per-team AI budgets.

@@ -67,8 +67,12 @@ export async function rasterize(scene: Scene, format: 'png' | 'jpeg', scale: num
 export type ExportFormat = 'png' | 'jpeg' | 'svg' | 'pdf' | 'json';
 export interface ExportResult { blob: Blob; via: 'browser' | 'server'; ext: string }
 
-/** Exports one scene. Raster exports try the browser first and fall back to the server renderer. */
+/**
+ * Exports one scene. Raster exports try the browser first and fall back to the server renderer.
+ * `preferServer` forces the server path (required on plans with a watermark and an export quota).
+ */
 export async function exportScene(scene: Scene, format: Exclude<ExportFormat, 'json'>, scale: number, transparent: boolean, preferServer = false): Promise<ExportResult> {
+  if (format === 'svg' && preferServer) return { blob: await api.blob('/api/export/render', { scenes: [scene], format: 'svg', transparent }), via: 'server', ext: 'svg' };
   if (format === 'svg') return { blob: new Blob([await standaloneSvg(scene, transparent)], { type: 'image/svg+xml' }), via: 'browser', ext: 'svg' };
   if (format === 'pdf') return { blob: await api.blob('/api/export/render', { scenes: [scene], format: 'pdf' }), via: 'server', ext: 'pdf' };
   if (!preferServer) {
@@ -76,6 +80,11 @@ export async function exportScene(scene: Scene, format: Exclude<ExportFormat, 'j
     catch (e) { console.warn('Browser export failed, using server renderer', e); }
   }
   return { blob: await api.blob('/api/export/render', { scenes: [scene], format, scale, transparent }), via: 'server', ext: format === 'jpeg' ? 'jpg' : 'png' };
+}
+
+/** All carousel slides as PNGs in one ZIP, rendered on the server (one export). */
+export async function exportPngZip(scenes: Scene[], scale: number, filename: string): Promise<Blob> {
+  return api.blob('/api/export/render', { scenes, format: 'png-zip', scale, filename });
 }
 
 export async function exportPdf(scenes: Scene[]): Promise<Blob> {

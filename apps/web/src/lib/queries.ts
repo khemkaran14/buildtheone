@@ -1,9 +1,18 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { User, BrandDoc, Project, ProjectSummary } from './types';
+import type { BrandDoc, Project, ProjectSummary, Session, AuthStatus, MemberRole } from './types';
+import { can, type Permission } from '@studio/shared';
 
-export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api.get<{ user: User }>('/api/auth/me').then((r) => r.user), retry: false, staleTime: 60_000 });
-export const useAuthStatus = () => useQuery({ queryKey: ['auth-status'], queryFn: () => api.get<{ needsSetup: boolean; registrationOpen: boolean; storage: string }>('/api/auth/status') });
+const meQuery = { queryKey: ['me'], queryFn: () => api.get<Session>('/api/auth/me'), retry: false, staleTime: 60_000 } as const;
+/** The signed-in user (undefined when signed out). */
+export const useMe = () => useQuery({ ...meQuery, select: (r: Session) => r.user });
+/** User + current workspace (plan, limits, usage) + all workspaces. */
+export const useSession = () => useQuery(meQuery);
+export function useCan(p: Permission) {
+  const s = useSession();
+  return can(s.data?.workspace?.role as MemberRole | undefined, p);
+}
+export const useAuthStatus = () => useQuery({ queryKey: ['auth-status'], queryFn: () => api.get<AuthStatus>('/api/auth/status'), staleTime: 300_000 });
 export const useBrands = () => useQuery({ queryKey: ['brands'], queryFn: () => api.get<{ brands: BrandDoc[]; activeBrandId?: string }>('/api/brands') });
 export function useActiveBrand() {
   const q = useBrands();

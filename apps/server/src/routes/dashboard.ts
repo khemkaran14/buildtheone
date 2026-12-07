@@ -5,8 +5,8 @@ import { ah } from '../lib/http.js';
 const r = Router();
 
 r.get('/', ah(async (req, res) => {
-  const ownerId = req.user!._id;
-  const all = await req.db.projects.find({ ownerId, deletedAt: { $exists: false } }, { sort: { updatedAt: -1 } });
+  const workspaceId = req.ws!._id;
+  const all = await req.db.projects.find({ workspaceId, deletedAt: { $exists: false } }, { sort: { updatedAt: -1 } });
   const byStatus = Object.fromEntries(CONTENT_STATUSES.map((s) => [s, 0])) as Record<string, number>;
   const byCategory: Record<string, number> = {}, byPlatform: Record<string, number> = {}, byTemplate: Record<string, number> = {};
   const monthStart = new Date(); monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
@@ -22,7 +22,7 @@ r.get('/', ah(async (req, res) => {
     const d = p.createdAt.slice(0, 10);
     if (d in trend && !p.sample) trend[d]++;
   }
-  const usage = await req.db.aiUsage.find({ ownerId, day: { $gte: monthStart.toISOString().slice(0, 10) } });
+  const usage = await req.db.aiUsage.find({ workspaceId, day: { $gte: monthStart.toISOString().slice(0, 10) } });
   res.json({
     totals: { assets: all.length, samples: all.filter((p) => p.sample).length, thisMonth, drafts: byStatus.draft + byStatus.generated, approved: byStatus.approved, scheduled: byStatus.scheduled, published: byStatus.published },
     byStatus, byCategory, byPlatform,

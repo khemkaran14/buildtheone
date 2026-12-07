@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { ah, HttpError, notFound } from '../lib/http.js';
+import { requirePerm } from '../lib/auth.js';
+import { limitsFor, storageUsed } from '../lib/plan.js';
 import { storage } from '../lib/storage.js';
 import { sanitizeSvg } from '../lib/svg-sanitize.js';
 
@@ -16,7 +18,7 @@ function sniff(buf: Buffer): { mime: string; ext: string } | null {
   return null;
 }
 
-r.post('/', upload.single('file'), ah(async (req, res) => {
+r.post('/', requirePerm('edit'), upload.single('file'), ah(async (req, res) => {
   const f = req.file;
   if (!f) throw new HttpError(400, 'No file uploaded');
   const kind = req.body?.kind === 'logo' ? 'logo' : 'image';
@@ -28,19 +30,21 @@ r.post('/', upload.single('file'), ah(async (req, res) => {
     if (!clean) throw new HttpError(400, 'SVG could not be sanitized');
     buf = Buffer.from(clean);
   }
-  const storedName = await storage.put(buf, type.ext);
-  const a = await req.db.assets.insert({ ownerId: req.user!._id, storedName, mime: type.mime, size: buf.length, originalName: f.originalname.slice(0, 200), kind });
+  const quota = limitsFor(req.ws!).storageMb * 1024 * 1024;
+  if ((await storageUsed(req.db, req.ws!._id)) + buf.length > quota) throw new HttpError(402, `Storage limit reached (${limitsFor(req.ws!).storageMb} MB). Delete unused images or upgrade.`);
+  const storedName = await storage.put(buf, type.ext, type.mime);
+  const a = await req.db.assets.insert({ workspaceId: req.ws!._id, storedName, mime: type.mime, size: buf.length, originalName: f.originalname.slice(0, 200), kind });
   res.status(201).json({ asset: { id: a._id, url: `/api/assets/${storedName}`, mime: a.mime, size: a.size } });
 }));
 
 r.get('/', ah(async (req, res) => {
-  const items = await req.db.assets.find({ ownerId: req.user!._id }, { sort: { createdAt: -1 }, limit: 200 });
+  const items = await req.db.assets.find({ workspaceId: req.ws!._id }, { sort: { createdAt: -1 }, limit: 200 });
   res.json({ assets: items.map((a) => ({ id: a._id, url: `/api/assets/${a.storedName}`, mime: a.mime, size: a.size, name: a.originalName, kind: a.kind })) });
 }));
 
 r.get('/:name', ah(async (req, res) => {
   const a = await req.db.assets.findOne({ storedName: req.params.name });
-  if (!a || a.ownerId !== req.user!._id) throw notFound('Asset');
+  if (!a || a.workspaceId !== req.ws!._id) throw notFound('Asset');
   const buf = await storage.get(a.storedName);
   res.setHeader('Content-Type', a.mime);
   res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
@@ -49,11 +53,11 @@ r.get('/:name', ah(async (req, res) => {
   res.send(buf);
 }));
 
-export async function assetDataUri(db: import('../db/index.js').Db, ownerId: string, href: string): Promise<string | undefined> {
+export async function assetDataUri(db: import('../db/index.js').Db, workspaceId: string, href: string): Promise<string | undefined> {
   const m = href.match(/^\/api\/assets\/([A-Za-z0-9._-]+)$/);
   if (!m) return href.startsWith('data:image/') ? href : undefined;
   const a = await db.assets.findOne({ storedName: m[1] });
-  if (!a || a.ownerId !== ownerId) return undefined;
+  if (!a || a.workspaceId !== workspaceId) return undefined;
   return `data:${a.mime};base64,${(await storage.get(a.storedName)).toString('base64')}`;
 }
 

@@ -205,7 +205,7 @@ export function footer(b: Builder): number {
   } else {
     b.text(brand.name, pad, cy, b.u(520), { h: b.u(44), fontSize: b.u(24), fontWeight: 800, color: fg, vAlign: 'middle', role: 'brand', name: 'Brand name', lineHeight: 1 });
   }
-  b.text(displayUrl(brand.website), width / 2, cy, width / 2 - pad, { h: b.u(44), fontSize: b.u(21), fontWeight: 600, color: muted, align: 'right', vAlign: 'middle', role: 'website', name: 'Website', lineHeight: 1 });
+  if (brand.website) b.text(displayUrl(brand.website), width / 2, cy, width / 2 - pad, { h: b.u(44), fontSize: b.u(21), fontWeight: 600, color: muted, align: 'right', vAlign: 'middle', role: 'website', name: 'Website', lineHeight: 1 });
   return top - b.u(28);
 }
 

@@ -43,7 +43,11 @@ export interface GenerateResult { scene: Scene; templateId: string; themeId: str
  * above the footer; reports overflow if even the minimum scale does not fit.
  */
 export function generateScene(content: Content, opts: GenerateOptions = {}): GenerateResult {
-  const tpl = getTemplate(opts.templateId) ?? autoSelectTemplate(content);
+  return layoutWith(getTemplate(opts.templateId) ?? autoSelectTemplate(content), content, opts);
+}
+
+/** Runs the fitting loop for any template definition (library templates or carousel cover/closing slides). */
+export function layoutWith(tpl: TemplateDef, content: Content, opts: GenerateOptions = {}): GenerateResult {
   const brand = opts.brand ?? DEFAULT_BRAND;
   const themeId = opts.themeId ?? content.suggestedTheme ?? tpl.defaultTheme ?? 'clean-white';
   const theme = getTheme(themeId, brand);

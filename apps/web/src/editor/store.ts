@@ -5,7 +5,11 @@ const HISTORY_LIMIT = 100;
 const COALESCE_MS = 800;
 
 export interface EditorState {
+  /** The slide being edited. */
   scene: Scene | null;
+  /** All slides of a carousel (index `current` may be stale: use allSlides()). Single designs have one. */
+  slides: Scene[];
+  current: number;
   content: Content | null;
   title: string;
   selected: string[];
@@ -17,7 +21,15 @@ export interface EditorState {
   lastAt: number;
   editingText: string | null;
   clipboard: SceneElement[];
-  load(scene: Scene, content: Content, title: string): void;
+  load(scene: Scene, content: Content, title: string, extraSlides?: Scene[]): void;
+  allSlides(): Scene[];
+  /** Switches slide. Undo history is kept per editing session of a slide. */
+  goToSlide(i: number): void;
+  addSlide(s?: Scene): void;
+  duplicateSlide(): void;
+  deleteSlide(i: number): void;
+  moveSlide(from: number, to: number): void;
+  replaceSlides(slides: Scene[]): void;
   /** Applies a mutation to a cloned scene. Calls sharing `key` within a short window form one undo step. */
   update(mutate: (draft: Scene) => void, key?: string): void;
   replaceScene(scene: Scene): void;
@@ -37,8 +49,39 @@ export interface EditorState {
 const clone = <T,>(v: T): T => structuredClone(v);
 
 export const useEditor = create<EditorState>((set, get) => ({
-  scene: null, content: null, title: '', selected: [], past: [], future: [], rev: 0, lastAt: 0, editingText: null, clipboard: [],
-  load: (scene, content, title) => set({ scene, content, title, selected: [], past: [], future: [], rev: 0, lastKey: undefined, editingText: null }),
+  scene: null, slides: [], current: 0, content: null, title: '', selected: [], past: [], future: [], rev: 0, lastAt: 0, editingText: null, clipboard: [],
+  load: (scene, content, title, extraSlides) => set({ scene, slides: [scene, ...(extraSlides ?? [])], current: 0, content, title, selected: [], past: [], future: [], rev: 0, lastKey: undefined, editingText: null }),
+  allSlides: () => { const { slides, current, scene } = get(); return scene ? slides.map((s, i) => (i === current ? scene : s)) : slides; },
+  goToSlide: (i) => {
+    const all = get().allSlides();
+    if (i === get().current || i < 0 || i >= all.length) return;
+    set({ slides: all, current: i, scene: all[i], past: [], future: [], selected: [], editingText: null, lastKey: undefined });
+  },
+  addSlide: (sl) => {
+    const { scene, current } = get();
+    if (!scene) return;
+    const all = get().allSlides();
+    const blank: Scene = sl ?? { version: 1, width: scene.width, height: scene.height, background: clone(scene.background), elements: [] };
+    all.splice(current + 1, 0, blank);
+    set((s) => ({ slides: all, current: current + 1, scene: blank, past: [], future: [], selected: [], rev: s.rev + 1, lastKey: undefined }));
+  },
+  duplicateSlide: () => { const sc = get().scene; if (sc) get().addSlide({ ...clone(sc), elements: cloneElements(sc.elements, 0) }); },
+  deleteSlide: (i) => {
+    const all = get().allSlides();
+    if (all.length <= 1) return;
+    all.splice(i, 1);
+    const cur = Math.min(get().current > i ? get().current - 1 : get().current, all.length - 1);
+    set((s) => ({ slides: all, current: cur, scene: all[cur], past: [], future: [], selected: [], rev: s.rev + 1, lastKey: undefined }));
+  },
+  moveSlide: (from, to) => {
+    const all = get().allSlides();
+    if (to < 0 || to >= all.length || from === to) return;
+    const [m] = all.splice(from, 1);
+    all.splice(to, 0, m);
+    const cur = get().current === from ? to : all.indexOf(get().scene!);
+    set((s) => ({ slides: all, current: cur, scene: all[cur], rev: s.rev + 1 }));
+  },
+  replaceSlides: (slides) => set((s) => ({ slides, current: 0, scene: slides[0], past: [], future: [], selected: [], rev: s.rev + 1, lastKey: undefined })),
   update: (mutate, key) => {
     const { scene, past, lastKey, lastAt } = get();
     if (!scene) return;

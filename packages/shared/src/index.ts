@@ -12,3 +12,5 @@ export * from './validate-design.js';
 export * from './utm.js';
 export * from './mock-content.js';
 export * from './seeds.js';
+export * from './plans.js';
+export * from './templates/carousel.js';

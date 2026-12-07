@@ -1,13 +1,15 @@
 import { connectDb } from './db/index.js';
-import { seedSamples } from './lib/workspace.js';
+import { seedSamples, activeBrand, migrateToWorkspaces } from './lib/workspace.js';
 
-// Usage: npm run seed -- user@example.com   (adds the sample projects to that user's workspace)
-const email = process.argv[2];
+// Usage: npm run seed -- user@example.com   (adds the sample projects to that user's current workspace)
+const email = process.argv[2]?.toLowerCase();
 if (!email) { console.error('Usage: npm run seed -- <user email>'); process.exit(1); }
 const db = await connectDb();
-const user = await db.users.findOne({ email: email.toLowerCase() });
-if (!user) { console.error(`No user ${email}`); process.exit(1); }
-const brand = (user.activeBrandId && (await db.brands.findById(user.activeBrandId))) || (await db.brands.findOne({ ownerId: user._id }));
-if (!brand) { console.error('User has no brand'); process.exit(1); }
-console.log(`Seeded ${await seedSamples(db, user._id, brand)} sample projects (marked as samples until reviewed).`);
+await migrateToWorkspaces(db);
+const user = await db.users.findOne({ email });
+if (!user?.currentWorkspaceId) { console.error(`No user/workspace for ${email}`); process.exit(1); }
+const ws = (await db.workspaces.findById(user.currentWorkspaceId))!;
+const brand = (await activeBrand(db, ws)) ?? (await db.brands.findOne({ workspaceId: ws._id }));
+if (!brand) { console.error('Workspace has no brand'); process.exit(1); }
+console.log(`Seeded ${await seedSamples(db, ws._id, brand)} sample projects (marked as samples until reviewed).`);
 await db.driver.close();

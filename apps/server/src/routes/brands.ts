@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { DEFAULT_BRAND } from '@studio/shared';
 import { ah, parse, notFound, HttpError } from '../lib/http.js';
+import { requirePerm, audit } from '../lib/auth.js';
+import { limitsFor, assertCount } from '../lib/plan.js';
 import type { BrandDoc } from '../db/index.js';
 
 const r = Router();
@@ -11,7 +13,7 @@ const handle = z.string().trim().max(80).optional();
 const BrandInput = z.object({
   name: z.string().trim().min(1).max(80),
   tagline: z.string().trim().max(160).default(''),
-  website: z.string().trim().url().max(300).refine((u) => /^https?:\/\//.test(u), 'Must be http(s)'),
+  website: z.string().trim().url().max(300).refine((u) => /^https?:\/\//.test(u), 'Must be http(s)').or(z.literal('')),
   colors: z.object({ dark: hex, primary: hex, accent: hex, success: hex, secondary: hex, light: hex, white: hex }),
   logoLight: asset, logoDark: asset,
   handles: z.object({ linkedin: handle, instagram: handle, x: handle, facebook: handle, telegram: handle, whatsapp: handle }).default({}),
@@ -24,37 +26,38 @@ const BrandInput = z.object({
 
 async function own(req: Parameters<Parameters<typeof r.get>[1]>[0], id: string): Promise<BrandDoc> {
   const b = await req.db.brands.findById(id);
-  if (!b || b.ownerId !== req.user!._id) throw notFound('Brand');
+  if (!b || b.workspaceId !== req.ws!._id) throw notFound('Brand');
   return b;
 }
 const clean = (b: z.infer<typeof BrandInput>) => ({ ...b, logoLight: b.logoLight ?? undefined, logoDark: b.logoDark ?? undefined });
 
 r.get('/', ah(async (req, res) => {
-  res.json({ brands: await req.db.brands.find({ ownerId: req.user!._id }, { sort: { createdAt: 1 } }), activeBrandId: req.user!.activeBrandId });
+  res.json({ brands: await req.db.brands.find({ workspaceId: req.ws!._id }, { sort: { createdAt: 1 } }), activeBrandId: req.ws!.activeBrandId });
 }));
 r.get('/:id', ah(async (req, res) => { res.json({ brand: await own(req, req.params.id) }); }));
-r.post('/', ah(async (req, res) => {
+r.post('/', requirePerm('manage'), ah(async (req, res) => {
+  await assertCount(await req.db.brands.count({ workspaceId: req.ws!._id }), limitsFor(req.ws!).brands, 'brand kits');
   const body = parse(BrandInput, { ...DEFAULT_BRAND, ...req.body });
-  const brand = await req.db.brands.insert({ ...clean(body), ownerId: req.user!._id } as never);
+  const brand = await req.db.brands.insert({ ...clean(body), workspaceId: req.ws!._id } as never);
   res.status(201).json({ brand });
 }));
-r.put('/:id', ah(async (req, res) => {
+r.put('/:id', requirePerm('manage'), ah(async (req, res) => {
   await own(req, req.params.id);
   const body = parse(BrandInput, req.body);
   res.json({ brand: await req.db.brands.update(req.params.id, clean(body) as Partial<BrandDoc>) });
 }));
-r.post('/:id/activate', ah(async (req, res) => {
+r.post('/:id/activate', requirePerm('manage'), ah(async (req, res) => {
   await own(req, req.params.id);
-  await req.db.users.update(req.user!._id, { activeBrandId: req.params.id });
+  await req.db.workspaces.update(req.ws!._id, { activeBrandId: req.params.id });
   res.json({ activeBrandId: req.params.id });
 }));
-r.delete('/:id', ah(async (req, res) => {
+r.delete('/:id', requirePerm('manage'), ah(async (req, res) => {
   await own(req, req.params.id);
-  if ((await req.db.brands.count({ ownerId: req.user!._id })) <= 1) throw new HttpError(400, 'You need at least one brand profile');
+  if ((await req.db.brands.count({ workspaceId: req.ws!._id })) <= 1) throw new HttpError(400, 'You need at least one brand profile');
   await req.db.brands.delete(req.params.id);
-  if (req.user!.activeBrandId === req.params.id) {
-    const first = (await req.db.brands.find({ ownerId: req.user!._id }, { limit: 1 }))[0];
-    await req.db.users.update(req.user!._id, { activeBrandId: first?._id });
+  if (req.ws!.activeBrandId === req.params.id) {
+    const first = (await req.db.brands.find({ workspaceId: req.ws!._id }, { limit: 1 }))[0];
+    await req.db.workspaces.update(req.ws!._id, { activeBrandId: first?._id });
   }
   res.json({ ok: true });
 }));

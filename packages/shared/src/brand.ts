@@ -40,3 +40,17 @@ export const DEFAULT_BRAND: Brand = {
 };
 
 export const displayUrl = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+/** Starting brand for new SaaS workspaces: neutral, meant to be replaced during onboarding. */
+export const NEUTRAL_BRAND: Brand = {
+  name: 'Your Brand',
+  tagline: '',
+  website: '',
+  colors: { dark: '#111827', primary: '#4F46E5', accent: '#F59E0B', success: '#059669', secondary: '#DB2777', light: '#F9FAFB', white: '#FFFFFF' },
+  handles: {},
+  defaultHashtags: [],
+  voice: 'Clear, accurate, practical and friendly. Educational first.',
+  footerStyle: 'minimal',
+  showWatermark: false,
+  ctaText: '',
+};

@@ -28,7 +28,8 @@ describe('auth', () => {
     const agent = await agentFor('owner@example.com');
     const me = await agent.get('/api/auth/me');
     expect(me.body.user.role).toBe('admin');
-    expect(me.body.user.activeBrandId).toBeTruthy();
+    expect(me.body.workspace.activeBrandId).toBeTruthy();
+    expect(me.body.workspace.role).toBe('owner');
     expect(JSON.stringify(me.body)).not.toContain('passwordHash');
     await agent.post('/api/auth/logout').set(H);
     expect((await agent.get('/api/auth/me')).status).toBe(401);
@@ -115,7 +116,7 @@ describe('brands', () => {
     const created = await agent.post('/api/brands').set(H).send({ name: 'Divyrs Systems', website: 'https://example.com/', colors: { dark: '#111111', primary: '#0055FF', accent: '#FF6600', success: '#00AA44', secondary: '#6600CC', light: '#F5F5F5', white: '#FFFFFF' } });
     expect(created.status).toBe(201);
     await agent.post(`/api/brands/${created.body.brand._id}/activate`).set(H);
-    expect((await agent.get('/api/auth/me')).body.user.activeBrandId).toBe(created.body.brand._id);
+    expect((await agent.get('/api/auth/me')).body.workspace.activeBrandId).toBe(created.body.brand._id);
     const prompt = await agent.post('/api/content/prompt').set(H).send({ topic: 'CAP theorem' });
     expect(prompt.body.prompt).toContain('Divyrs Systems');
     expect((await agent.put(`/api/brands/${created.body.brand._id}`).set(H).send({ ...created.body.brand, colors: { ...created.body.brand.colors, primary: 'red' } })).status).toBe(400);

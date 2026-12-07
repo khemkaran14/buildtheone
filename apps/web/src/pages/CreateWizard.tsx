@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronLeft, ChevronRight, Copy, ClipboardPaste, Bot, Wand2, AlertTriangle, ShieldCheck, Sparkles } from 'lucide-react';
 import {
   CATEGORIES, DIFFICULTIES, CONTENT_TYPES, PLATFORMS, SIZE_PRESETS, DEFAULT_SIZE_FOR_PLATFORM, TEMPLATE_DEFS, THEMES,
-  generateScene, autoSelectTemplate, templateApplies, parseContent, validateScene, getTemplate, type Content, type Platform,
+  generateScene, generateCarousel, autoSelectTemplate, templateApplies, parseContent, validateScene, getTemplate, type Content, type Platform,
 } from '@studio/shared';
 import { api } from '@/lib/api';
-import { useActiveBrand } from '@/lib/queries';
+import { useActiveBrand, useSession } from '@/lib/queries';
 import { sampleContentFor } from '@/lib/samples';
 import { Button, Card, Field, Input, Textarea, Select, Badge, Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { ScenePreview } from '@/components/ScenePreview';
@@ -24,11 +24,14 @@ export function CreateWizardPage() {
   const presetTemplate = getTemplate(sp.get('template'));
   const [step, setStep] = useState(0);
   const [f, setF] = useState({
-    category: '', customCategory: '', topic: '', description: '', referenceUrls: '', sourceMaterial: '', keywords: '', audience: 'Software engineers preparing for technical interviews',
+    category: '', customCategory: '', topic: '', description: '', referenceUrls: '', sourceMaterial: '', keywords: '', audience: 'Software engineers',
     difficulty: 'Intermediate', language: 'English', learningObjective: '',
     contentType: sp.get('type') ?? presetTemplate?.contentTypes[0] ?? 'infographic', platform: 'LinkedIn' as Platform, sizePresetId: 'li-portrait',
     templateId: presetTemplate?.id ?? 'auto', themeId: '',
+    format: (sp.get('format') === 'carousel' ? 'carousel' : 'single') as 'single' | 'carousel',
   });
+  const session = useSession();
+  const maxSlides = session.data?.workspace?.limits.carouselSlides ?? 20;
   const [mode, setMode] = useState<'manual' | 'ai'>('manual');
   const [prompt, setPrompt] = useState('');
   const [raw, setRaw] = useState('');
@@ -37,7 +40,9 @@ export function CreateWizardPage() {
   const [source, setSource] = useState<'manual-import' | 'ai' | 'mock'>('manual-import');
   const [busy, setBusy] = useState(false);
   const [dupes, setDupes] = useState<Array<{ id: string; title: string }>>([]);
-  const ai = useQuery({ queryKey: ['ai-settings'], queryFn: () => api.get<{ settings: { defaultProvider: string; providers: Record<string, { enabled: boolean; model?: string }> }; providers: Array<{ id: string; label: string }> }>('/api/ai/settings') });
+  const ai = useQuery({ queryKey: ['ai-settings'], queryFn: () => api.get<{ settings: { defaultProvider: string; providers: Record<string, { enabled: boolean; model?: string }> }; providers: Array<{ id: string; label: string }>; hosted: { available: boolean; granted?: number; used?: number } }>('/api/ai/settings') });
+  const hosted = ai.data?.hosted;
+  const hostedLeft = hosted?.available ? Math.max(0, (hosted.granted ?? 0) - (hosted.used ?? 0)) : 0;
   const [provider, setProvider] = useState('');
   useEffect(() => { if (ai.data && !provider) setProvider(ai.data.settings.defaultProvider); }, [ai.data, provider]);
 
@@ -95,13 +100,15 @@ export function CreateWizardPage() {
 
   const tplId = content ? (f.templateId === 'auto' ? autoSelectTemplate(content, f.contentType).id : f.templateId) : f.templateId;
   const result = useMemo(() => content && generateScene(content, { templateId: tplId === 'auto' ? undefined : tplId, themeId: f.themeId || undefined, brand, width: preset.width, height: preset.height }), [content, tplId, f.themeId, brand, preset]);
-  const designIssues = useMemo(() => (result ? validateScene(result.scene).filter((i) => i.level !== 'info') : []), [result]);
+  const carousel = useMemo(() => (content && f.format === 'carousel' ? generateCarousel(content, { themeId: f.themeId || result?.themeId, brand, width: preset.width, height: preset.height, maxSlides }) : null), [content, f.format, f.themeId, result?.themeId, brand, preset, maxSlides]);
+  const designIssues = useMemo(() => (carousel ? carousel.slides.flatMap((sl, n) => validateScene(sl).filter((i) => i.level !== 'info').map((i) => ({ ...i, message: `Slide ${n + 1}: ${i.message}` }))) : result ? validateScene(result.scene).filter((i) => i.level !== 'info') : []), [result, carousel]);
 
   async function createProject() {
     if (!content || !result) return;
     setBusy(true);
     try {
-      const r = await api.post<{ project: Project; duplicateCount: number }>('/api/projects', { content, scene: result.scene, templateId: result.templateId, themeId: result.themeId, platform: f.platform, sizePresetId: f.sizePresetId, generationSource: source, tags: [] });
+      const design = carousel ? { scene: carousel.slides[0], slides: carousel.slides.slice(1), templateId: 'carousel' } : { scene: result.scene, templateId: result.templateId };
+      const r = await api.post<{ project: Project; duplicateCount: number }>('/api/projects', { content, ...design, themeId: f.themeId || result.themeId, platform: f.platform, sizePresetId: f.sizePresetId, generationSource: source, tags: [] });
       toast.success('Project created');
       nav(`/studio/${r.project._id}`);
     } catch (e) { toast.error('Could not create project', errMsg(e)); } finally { setBusy(false); }
@@ -216,9 +223,10 @@ export function CreateWizardPage() {
             </TabsContent>
             <TabsContent value="ai" className="mt-5 space-y-4">
               <div className="flex flex-wrap items-end gap-3">
-                <Field label="Provider" className="w-72"><Select value={provider} onChange={(e) => setProvider(e.target.value)}>{ai.data?.providers.map((p) => <option key={p.id} value={p.id} disabled={!ai.data!.settings.providers[p.id]?.enabled}>{p.label}{!ai.data!.settings.providers[p.id]?.enabled ? ' — disabled' : ''}</option>)}</Select></Field>
+                <Field label="Provider" className="w-72"><Select value={provider} onChange={(e) => setProvider(e.target.value)}>{hosted?.available && <option value="hosted" disabled={hostedLeft === 0}>Hosted AI — {hostedLeft} of {hosted.granted} credits left</option>}{ai.data?.providers.map((p) => <option key={p.id} value={p.id} disabled={!ai.data!.settings.providers[p.id]?.enabled}>{p.label}{!ai.data!.settings.providers[p.id]?.enabled ? ' — disabled' : ''}</option>)}</Select></Field>
                 <Button onClick={generate} loading={busy}><Wand2 className="h-4 w-4" />Generate content</Button>
               </div>
+              {hosted?.available && hostedLeft === 0 && <p className="text-xs text-muted">Hosted AI credits are used up for this month. <Link to="/billing" className="text-primary underline">Upgrade</Link>, add your own API key in AI Settings, or use manual mode (always free).</p>}
               <p className="text-xs text-muted">Configure providers and budgets in AI Settings. The offline mock provider produces clearly labelled placeholder text for testing the workflow.</p>
             </TabsContent>
             {issues.length > 0 && (
@@ -232,11 +240,18 @@ export function CreateWizardPage() {
         )}
         {step === 6 && content && result && (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
-            <ScenePreview scene={result.scene} className="rounded-xl border border-line shadow-xl" />
+            <div className="space-y-3">
+              <ScenePreview scene={carousel ? carousel.slides[0] : result.scene} className="rounded-xl border border-line shadow-xl" />
+              {carousel && <div className="grid grid-cols-4 gap-2">{carousel.slides.slice(1).map((sl, i) => <ScenePreview key={i} scene={sl} className="rounded-md border border-line" />)}</div>}
+            </div>
             <div className="space-y-4">
+              <div className="flex gap-2" role="radiogroup" aria-label="Format">
+                {([['single', 'Single image'], ['carousel', 'Carousel']] as const).map(([v, label]) => <button key={v} role="radio" aria-checked={f.format === v} onClick={() => set({ format: v })} className={cn('rounded-lg border px-4 py-2 text-sm', f.format === v ? 'border-primary bg-primary/10 text-primary' : 'border-line hover:bg-panel2')}>{label}</button>)}
+              </div>
+              {carousel && <p className="text-xs text-muted">{carousel.slides.length} slides: a cover, one slide per section, and a closing slide.{carousel.truncated ? ` Your plan allows ${maxSlides} slides, so some sections were left out.` : ''}</p>}
               <div className="grid gap-3 md:grid-cols-2">
-                <Field label="Template"><Select value={result.templateId} onChange={(e) => set({ templateId: e.target.value })}>{TEMPLATE_DEFS.filter((t) => templateApplies(t, content)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
-                <Field label="Visual theme"><Select value={result.themeId} onChange={(e) => set({ themeId: e.target.value })}>{THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
+                {!carousel && <Field label="Template"><Select value={result.templateId} onChange={(e) => set({ templateId: e.target.value })}>{TEMPLATE_DEFS.filter((t) => templateApplies(t, content)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>}
+                <Field label="Visual theme"><Select value={f.themeId || result.themeId} onChange={(e) => set({ themeId: e.target.value })}>{THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
               </div>
               {dupes.length > 0 && <div className="rounded-xl border border-warn/40 bg-warn/5 p-3 text-sm"><b className="text-warn">Possible duplicate.</b> You already have: {dupes.map((d) => d.title).join(', ')}</div>}
               {(content.validationWarnings?.length ?? 0) > 0 && (
@@ -245,7 +260,7 @@ export function CreateWizardPage() {
               <div className="rounded-xl border border-line p-3 text-sm">
                 <h4 className="mb-1 font-semibold">Design check</h4>
                 {designIssues.length === 0 ? <p className="text-xs text-success">No layout or readability issues found.</p> : <ul className="space-y-1 text-xs">{designIssues.slice(0, 6).map((i, k) => <li key={k}><Badge tone={i.level === 'error' ? 'danger' : 'warn'}>{i.level}</Badge> {i.message}</li>)}</ul>}
-                {result.overflow && <p className="mt-2 text-xs text-danger">Content does not fit this size. Shorten it, choose a taller canvas, or split it into a carousel (Phase 2).</p>}
+                {!carousel && result.overflow && <p className="mt-2 text-xs text-danger">Content does not fit this size. Shorten it, choose a taller canvas, or switch the format to Carousel.</p>}
               </div>
               {content.captions?.linkedin && <div className="rounded-xl border border-line p-3"><h4 className="mb-1 text-sm font-semibold">LinkedIn caption</h4><p className="whitespace-pre-wrap text-xs text-muted">{content.captions.linkedin}</p></div>}
               <p className="text-xs text-muted">Everything stays editable in the studio. AI output is a draft: approval requires a human review.</p>

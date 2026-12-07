@@ -4,8 +4,10 @@ import { Type, Square, Circle, Diamond, MoveRight, Code2, ImagePlus, Eye, EyeOff
 import {
   uid, ICON_IDS, iconInnerSvg, TEMPLATE_DEFS, THEMES, SIZE_PRESETS, generateScene, templateApplies, parseContent, getTheme,
   type Brand, type SceneElement, type Content,
+  generateCarousel, type Scene,
 } from '@studio/shared';
 import { useEditor } from './store';
+import { useSession } from '@/lib/queries';
 import { Section } from './controls';
 import { Button, Input, Textarea, Dialog, Badge } from '@/components/ui';
 import { ScenePreview } from '@/components/ScenePreview';
@@ -124,23 +126,33 @@ export function DesignPanel({ brand, meta, setMeta }: { brand: Brand; meta: Desi
   const past = useEditor((s) => s.past);
   const [pending, setPending] = useState<DesignMeta | null>(null);
   const preset = SIZE_PRESETS.find((p) => p.id === meta.sizePresetId);
+  const isCarousel = meta.templateId === 'carousel';
+  const maxSlides = useSession().data?.workspace?.limits.carouselSlides ?? 20;
   const relayout = (m: DesignMeta) => {
     const p = SIZE_PRESETS.find((x) => x.id === m.sizePresetId);
+    if (isCarousel) {
+      const g = generateCarousel(content, { themeId: m.themeId, brand, width: p?.width ?? scene.width, height: p?.height ?? scene.height, maxSlides });
+      useEditor.getState().replaceSlides(g.slides);
+      setMeta({ ...m, templateId: 'carousel' });
+      if (g.overflow.length) toast.info('Some slides overflow', `Check slide ${g.overflow.map((i) => i + 1).join(', ')}.`);
+      return;
+    }
     const g = generateScene(content, { templateId: m.templateId === 'custom' ? undefined : m.templateId, themeId: m.themeId, brand, width: p?.width ?? scene.width, height: p?.height ?? scene.height });
     useEditor.getState().replaceScene(g.scene);
     setMeta({ ...m, templateId: g.templateId, themeId: g.themeId });
     if (g.overflow) toast.info('Content is too long for this layout', 'Some text overflows. Shorten content or pick a taller size.');
   };
   // Ask before discarding manual edits; untouched designs re-layout immediately.
-  const request = (m: DesignMeta) => (past.length > 0 ? setPending(m) : relayout(m));
-  const thumbs = useMemo(() => Object.fromEntries(TEMPLATE_DEFS.filter((t) => templateApplies(t, content)).map((t) => [t.id, generateScene(content, { templateId: t.id, themeId: meta.themeId, brand, width: scene.width, height: scene.height }).scene])), [content, meta.themeId, brand, scene.width, scene.height]);
+  const request = (m: DesignMeta) => (past.length > 0 || isCarousel ? setPending(m) : relayout(m));
+  const thumbs = useMemo(() => (isCarousel ? {} : Object.fromEntries(TEMPLATE_DEFS.filter((t) => templateApplies(t, content)).map((t) => [t.id, generateScene(content, { templateId: t.id, themeId: meta.themeId, brand, width: scene.width, height: scene.height }).scene]))), [content, meta.themeId, brand, scene.width, scene.height, isCarousel]);
   return (
     <div>
       <Section title="Template" actions={<Button size="sm" variant="ghost" onClick={() => request(meta)}><RefreshCw className="h-3.5 w-3.5" />Re-layout</Button>}>
+        {isCarousel && <p className="text-xs text-muted">Carousel slides use the matching template for each section. Re-layout rebuilds every slide from the content.</p>}
         <div className="grid grid-cols-2 gap-2">
-          {TEMPLATE_DEFS.filter((t) => thumbs[t.id]).map((t) => (
+          {TEMPLATE_DEFS.filter((t) => (thumbs as Record<string, unknown>)[t.id]).map((t) => (
             <button key={t.id} onClick={() => request({ ...meta, templateId: t.id })} className={cn('rounded-lg border p-1 text-left', meta.templateId === t.id ? 'border-primary ring-2 ring-primary/30' : 'border-line hover:border-primary/40')}>
-              <ScenePreview scene={thumbs[t.id]} className="rounded" />
+              <ScenePreview scene={(thumbs as Record<string, Scene>)[t.id]} className="rounded" />
               <div className="mt-1 truncate px-0.5 text-[11px]">{t.name}</div>
             </button>
           ))}
@@ -167,7 +179,7 @@ export function DesignPanel({ brand, meta, setMeta }: { brand: Brand; meta: Desi
           {SIZE_PRESETS.map((s) => <option key={s.id} value={s.id}>{s.label} — {s.width}×{s.height}</option>)}
         </select>
       </Section>
-      <Dialog open={!!pending} onOpenChange={(o) => !o && setPending(null)} title="Re-layout this design?" description="The design is rebuilt from the structured content. Manual canvas edits are replaced; you can undo with Ctrl+Z."
+      <Dialog open={!!pending} onOpenChange={(o) => !o && setPending(null)} title={isCarousel ? 'Re-layout all slides?' : 'Re-layout this design?'} description={isCarousel ? 'Every slide is rebuilt from the structured content. Manual edits on all slides are replaced; use Versions to go back.' : 'The design is rebuilt from the structured content. Manual canvas edits are replaced; you can undo with Ctrl+Z.'}
         footer={<><Button variant="outline" onClick={() => setPending(null)}>Cancel</Button><Button onClick={() => { relayout(pending!); setPending(null); }}>Re-layout</Button></>} />
     </div>
   );

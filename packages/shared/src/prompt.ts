@@ -53,7 +53,7 @@ export function buildContentPrompt(req: PromptRequest): string {
     req.category && `- Category: ${req.category}`,
     req.description && `- Description: ${req.description}`,
     `- Difficulty: ${req.difficulty ?? 'Intermediate'}`,
-    `- Target audience: ${req.audience ?? 'Software engineers preparing for technical interviews'}`,
+    `- Target audience: ${req.audience ?? 'Software engineers'}`,
     req.learningObjective && `- Learning objective: ${req.learningObjective}`,
     req.keywords?.length && `- Keywords: ${req.keywords.join(', ')}`,
     req.platforms?.length && `- Platforms: ${req.platforms.join(', ')}`,

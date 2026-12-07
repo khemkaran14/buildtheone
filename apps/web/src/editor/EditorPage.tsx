@@ -15,6 +15,8 @@ import { PropertiesPanel } from './Properties';
 import { ElementsPanel, LayersPanel, DesignPanel, ContentPanel, type DesignMeta } from './LeftPanel';
 import { CheckPanel, CaptionsPanel, VersionsPanel, useDesignIssues } from './RightPanels';
 import { ExportDialog } from './ExportDialog';
+import { SlideStrip } from './SlideStrip';
+import { useSession } from '@/lib/queries';
 
 type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
 const LEFT_TABS = [['elements', 'Elements', Shapes], ['layers', 'Layers', Layers], ['design', 'Design', Palette], ['content', 'Content', FileJson]] as const;
@@ -52,8 +54,10 @@ function Editor({ project: initial }: { project: Project }) {
   const savedRev = useRef(0);
   const inflight = useRef<Promise<void> | null>(null);
   const issues = useDesignIssues();
+  const session = useSession();
+  const maxSlides = session.data?.workspace?.limits.carouselSlides ?? 20;
 
-  useEffect(() => { useEditor.getState().load(initial.scene, initial.content, initial.title); }, [initial]);
+  useEffect(() => { useEditor.getState().load(initial.scene, initial.content, initial.title, initial.slides); }, [initial]);
   const setMeta = (m: DesignMeta) => { metaRev.current++; setMetaState(m); useEditor.setState((s) => ({ rev: s.rev + 1 })); };
 
   const fit = useCallback(() => {
@@ -70,11 +74,12 @@ function Editor({ project: initial }: { project: Project }) {
     const target = st.rev;
     setSave('saving');
     try {
-      const r = await api.put<{ project: Project }>(`/api/projects/${initial._id}`, { scene: st.scene, content: st.content, title: st.title.trim() || st.content.title, ...metaRef.current });
+      const all = st.allSlides();
+      const r = await api.put<{ project: Project }>(`/api/projects/${initial._id}`, { scene: all[0], slides: all.slice(1), content: st.content, title: st.title.trim() || st.content.title, ...metaRef.current });
       savedRev.current = target;
       setProject((p) => {
         if (p.status === 'approved' && r.project.status !== 'approved') toast.info('Moved back to Design Review', 'Approved content was edited, so it needs approval again.');
-        return { ...p, ...r.project, scene: p.scene, content: p.content };
+        return { ...p, ...r.project, scene: p.scene, slides: p.slides, content: p.content };
       });
       setSave(useEditor.getState().rev === target ? 'saved' : 'unsaved');
       qc.invalidateQueries({ queryKey: ['projects'] });
@@ -190,9 +195,12 @@ function Editor({ project: initial }: { project: Project }) {
           </div>
         </aside>
 
-        <main ref={viewport} className="checker relative min-w-0 flex-1 overflow-auto" onPointerDown={(e) => { if (e.target === e.currentTarget) useEditor.getState().select([]); }}>
+        <div className="flex min-w-0 flex-1 flex-col">
+        <main ref={viewport} className="checker relative min-h-0 min-w-0 flex-1 overflow-auto" onPointerDown={(e) => { if (e.target === e.currentTarget) useEditor.getState().select([]); }}>
           <div className="flex min-h-full min-w-full items-center justify-center"><Canvas zoom={zoom} onZoom={setZoom} viewportRef={viewport} /></div>
         </main>
+        <SlideStrip maxSlides={maxSlides} />
+        </div>
 
         <aside className="flex w-80 shrink-0 flex-col border-l border-line bg-panel">
           <nav className="grid grid-cols-4 border-b border-line" aria-label="Inspector">
@@ -207,12 +215,12 @@ function Editor({ project: initial }: { project: Project }) {
             {right === 'props' && <PropertiesPanel />}
             {right === 'check' && <CheckPanel />}
             {right === 'captions' && <CaptionsPanel website={brand.website} />}
-            {right === 'versions' && <VersionsPanel projectId={initial._id} flush={flush} onRestored={(p) => { useEditor.getState().load(p.scene, p.content, p.title); savedRev.current = 0; setProject(p); setMetaState({ templateId: p.templateId, themeId: p.themeId, sizePresetId: p.sizePresetId }); }} />}
+            {right === 'versions' && <VersionsPanel projectId={initial._id} flush={flush} onRestored={(p) => { useEditor.getState().load(p.scene, p.content, p.title, p.slides); savedRev.current = 0; setProject(p); setMetaState({ templateId: p.templateId, themeId: p.themeId, sizePresetId: p.sizePresetId }); }} />}
           </div>
         </aside>
       </div>
 
-      {exportOpen && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} scene={scene} content={useEditor.getState().content!} title={title} approved={project.status === 'approved'} />}
+      {exportOpen && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} scene={scene} slides={useEditor.getState().allSlides()} content={useEditor.getState().content!} title={title} approved={project.status === 'approved'} watermark={!!session.data?.workspace?.limits.watermark} />}
       <ApproveDialog open={approveOpen} onOpenChange={setApproveOpen} project={project} errors={errors} warnings={warnings} flush={flush} onApproved={(p) => { setProject((x) => ({ ...x, status: p.status, approvedAt: p.approvedAt, sample: p.sample })); qc.invalidateQueries({ queryKey: ['projects'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); }} />
     </div>
   );

@@ -43,8 +43,26 @@ export async function closeRenderer() { if (browserP) (await browserP).close().c
 
 export interface RenderOpts { format: 'png' | 'jpeg' | 'pdf'; scale: number; transparent: boolean; resolveImage: (href: string) => string | undefined }
 
+export class RenderBusyError extends Error {}
+
+// Chromium is memory hungry: run at most RENDER_CONCURRENCY renders at once and queue a bounded number.
+let running = 0;
+const waiting: Array<() => void> = [];
+const MAX_WAITING = 50;
+async function slot<T>(fn: () => Promise<T>): Promise<T> {
+  if (running >= config.RENDER_CONCURRENCY) {
+    if (waiting.length >= MAX_WAITING) throw new RenderBusyError('render queue full');
+    await new Promise<void>((resolve) => waiting.push(resolve));
+  }
+  running++;
+  try { return await fn(); } finally { running--; waiting.shift()?.(); }
+}
+export const renderQueueStats = () => ({ running, waiting: waiting.length, concurrency: config.RENDER_CONCURRENCY });
+
 /** Server-side rendering via headless Chromium: used as a reliable fallback and for PDF output. */
-export async function renderScenes(scenes: Scene[], o: RenderOpts): Promise<Buffer> {
+export function renderScenes(scenes: Scene[], o: RenderOpts): Promise<Buffer> { return slot(() => renderNow(scenes, o)); }
+
+async function renderNow(scenes: Scene[], o: RenderOpts): Promise<Buffer> {
   const b = await browser();
   const first = scenes[0];
   const ctx = await b.newContext({ viewport: { width: first.width, height: first.height }, deviceScaleFactor: o.format === 'pdf' ? 1 : o.scale, javaScriptEnabled: false });

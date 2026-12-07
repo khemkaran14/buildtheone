@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { buildContentPrompt, parseContent, contentJsonSchema, DEFAULT_BRAND, SEED_PROJECTS } from '@studio/shared';
 import { ah, parse } from '../lib/http.js';
+import { requirePerm } from '../lib/auth.js';
 import { generateContent } from '../ai/service.js';
 import { config } from '../config.js';
 
@@ -27,7 +28,7 @@ export const PromptRequestSchema = z.object({
 
 r.post('/prompt', ah(async (req, res) => {
   const body = parse(PromptRequestSchema, req.body);
-  const brand = (req.user!.activeBrandId && (await req.db.brands.findById(req.user!.activeBrandId))) || DEFAULT_BRAND;
+  const brand = (req.ws!.activeBrandId && (await req.db.brands.findById(req.ws!.activeBrandId))) || DEFAULT_BRAND;
   res.json({ prompt: buildContentPrompt({ ...body, brand }) });
 }));
 
@@ -38,10 +39,10 @@ r.post('/validate', ah(async (req, res) => {
 
 r.get('/schema', (_req, res) => { res.json({ schema: contentJsonSchema(), examples: SEED_PROJECTS.slice(0, 3).map((s) => s.content) }); });
 
-r.post('/generate', aiLimiter, ah(async (req, res) => {
+r.post('/generate', requirePerm('edit'), aiLimiter, ah(async (req, res) => {
   const body = parse(PromptRequestSchema.extend({ provider: z.string().max(30).optional() }), req.body);
   const { provider, ...request } = body;
-  const result = await generateContent(req.db, req.user!, request, provider);
+  const result = await generateContent(req.db, { ws: req.ws!, user: req.user! }, request, provider);
   res.json(result);
 }));
 
