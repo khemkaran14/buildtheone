@@ -1,0 +1,21 @@
+{
+  "name": "aiinterviewstack-content-studio",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["packages/shared", "apps/server", "apps/web"],
+  "scripts": {
+    "build:shared": "npm run build -w @studio/shared",
+    "dev": "npm run build:shared && concurrently -n server,web -c blue,magenta \"npm run dev -w @studio/server\" \"npm run dev -w @studio/web\"",
+    "build": "npm run build -w @studio/shared && npm run build -w @studio/server && npm run build -w @studio/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @studio/web",
+    "seed": "npm run seed -w @studio/server",
+    "start": "npm run start -w @studio/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": { "node": ">=20" }
+}
