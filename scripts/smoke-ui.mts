@@ -15,8 +15,9 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
 const page = await ctx.newPage();
 const errors: string[] = [];
+let authed = false; // the 401 from the session probe on the login page is expected
 page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`));
-page.on('console', (m: { type(): string; text(): string }) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+page.on('console', (m: { type(): string; text(): string }) => { if (m.type() === 'error' && (authed || !m.text().includes('401'))) errors.push(`console: ${m.text()}`); });
 const shot = (n: string) => page.screenshot({ path: path.join(OUT, `${n}.png`) });
 const step = (s: string) => console.log(`• ${s}`);
 
@@ -27,6 +28,7 @@ await page.locator('input[type="email"]').fill(`smoke${Date.now()}@example.com`)
 await page.locator('input[type="password"]').fill('correct-horse-battery');
 await page.getByRole('button', { name: 'Create account' }).click();
 await page.waitForURL(`${BASE}/`);
+authed = true;
 await page.waitForTimeout(800);
 await shot('01-dashboard');
 
