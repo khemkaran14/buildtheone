@@ -56,7 +56,7 @@ r.get('/', ah(async (req, res) => {
   const q = z.object({
     q: z.string().max(100).optional(), status: z.enum(CONTENT_STATUSES).optional(), category: z.string().max(60).optional(),
     platform: z.string().max(40).optional(), favorite: z.enum(['true', 'false']).optional(), archived: z.enum(['true', 'false']).optional(),
-    sort: z.enum(['updated', 'created', 'title']).default('updated'), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(100).default(24),
+    sort: z.enum(['updated', 'created', 'title']).default('updated'), withScene: z.enum(['1', '0']).optional(), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(100).default(24),
   }).parse(req.query);
   const f: Filter = { ownerId: req.user!._id, deletedAt: { $exists: false } };
   if (q.status) f.status = q.status;
@@ -67,7 +67,7 @@ r.get('/', ah(async (req, res) => {
   if (q.q) { const re = { $regex: escapeRegex(q.q), $options: 'i' }; f.$or = [{ title: re }, { topic: re }, { tags: re }, { category: re }]; }
   const sort: Record<string, 1 | -1> = q.sort === 'title' ? { title: 1 } : q.sort === 'created' ? { createdAt: -1 } : { updatedAt: -1 };
   const [items, total] = await Promise.all([req.db.projects.find(f, { sort, skip: (q.page - 1) * q.limit, limit: q.limit }), req.db.projects.count(f)]);
-  res.json({ items: items.map(summary), total, page: q.page, pages: Math.ceil(total / q.limit) });
+  res.json({ items: items.map((p) => (q.withScene === '1' ? { ...summary(p), scene: p.scene } : summary(p))), total, page: q.page, pages: Math.ceil(total / q.limit) });
 }));
 
 r.get('/check-duplicate', ah(async (req, res) => {

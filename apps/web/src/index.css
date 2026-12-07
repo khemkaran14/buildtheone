@@ -1,0 +1,48 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/inter/800.css';
+@import '@fontsource/jetbrains-mono/400.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 220 33% 98%;
+  --panel: 0 0% 100%;
+  --panel2: 220 25% 95%;
+  --line: 220 16% 88%;
+  --fg: 222 47% 11%;
+  --muted: 215 16% 42%;
+  --primary: 221 83% 53%;
+  --accent: 25 95% 53%;
+  --success: 142 72% 36%;
+  --danger: 0 72% 51%;
+  --warn: 38 92% 45%;
+  color-scheme: light;
+}
+.dark {
+  --bg: 224 32% 6%;
+  --panel: 224 28% 9%;
+  --panel2: 224 24% 13%;
+  --line: 224 20% 19%;
+  --fg: 210 40% 96%;
+  --muted: 217 14% 62%;
+  --primary: 217 91% 60%;
+  --accent: 25 95% 55%;
+  --success: 142 64% 45%;
+  --danger: 0 84% 62%;
+  --warn: 38 92% 55%;
+  color-scheme: dark;
+}
+html, body, #root { height: 100%; }
+body { @apply bg-bg text-fg antialiased; font-feature-settings: 'cv11', 'ss01'; }
+*:focus-visible { @apply outline-none ring-2 ring-primary/60 ring-offset-0; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { @apply bg-line rounded-full border-2 border-transparent bg-clip-padding; }
+.checker { background-image: linear-gradient(45deg, hsl(var(--panel2)) 25%, transparent 25%), linear-gradient(-45deg, hsl(var(--panel2)) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, hsl(var(--panel2)) 75%), linear-gradient(-45deg, transparent 75%, hsl(var(--panel2)) 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; }
+.skeleton { @apply relative overflow-hidden bg-panel2 rounded-lg; }
+.skeleton::after { content: ''; @apply absolute inset-0 -translate-x-full; background: linear-gradient(90deg, transparent, hsl(var(--line) / 0.6), transparent); animation: shimmer 1.4s infinite; }
+@keyframes shimmer { 100% { transform: translateX(100%); } }
